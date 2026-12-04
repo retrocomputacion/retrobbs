@@ -69,6 +69,7 @@ __Changes/Bug fixes__:
  - Added yt_dlp parameters needed for resolving YouTube's Javascript challenges
  - Fixed 503 error when trying to view CSDb search results
  - Added optional parameter on filetools.SendBitmap() to return the converted Image (as PIL.Image object)
+ - *APOD* updated to use the new API.
 
 ### **v0.60** (10/January/2026):
 __New features__:
@@ -645,6 +646,9 @@ Retrieves and displays the text and picture from NASA's Astronomy Picture Of the
 - Configuration file function: APOD
 - Configuration file parameters: NONE
 - Configuration file \[PLUGINS\] options: `nasakey` = Your NASA API key, obtained from https://api.nasa.gov/. Default is `DEMO_KEY`
+
+> [!Note]
+> On December 1st 2026, the legacy NASA API was taken offline. The new API doesn't seem to currently _require_ an API key, but documentation is not clear. 
 
 ### CSDb (csdb.py):
 Browse, search and download files from the Commodore Scene Database.

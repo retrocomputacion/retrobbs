@@ -7,6 +7,7 @@ import random
 from datetime import datetime
 from PIL import Image
 from io import BytesIO
+from bs4 import BeautifulSoup
 
 from common import turbo56k as TT
 from common.style import RenderMenuTitle
@@ -16,7 +17,7 @@ from common.bbsdebug import _LOG,bcolors
 from common.connection import Connection
 from common.imgcvt import gfxmodes
 
-url = 'https://api.nasa.gov/planetary/apod'
+url = 'https://science.nasa.gov/wp-json/wp/v2/apod-basic/'
 
 ##################
 # Plugin setup
@@ -94,7 +95,7 @@ def plugFunction(conn:Connection):
                 conn.SendTML('<BR>')
             date = idata["date"]
             _LOG("Showing APOD info for "+date,id=conn.id,v=4)
-            imurl = idata["url"]
+            imurl = idata["hdurl"]
             title = idata["title"]
             desc = idata["explanation"]
             if "copyright" in idata:
@@ -108,12 +109,18 @@ def plugFunction(conn:Connection):
             text += tdate
             # Author
             if autor != '':
-                at = formatX(autor,scwidth)
+                soup = BeautifulSoup(autor, "html.parser")
+                texts = soup.find_all(text=True)
+                e_text = " ".join(t.strip() for t in texts)
+                at = formatX(e_text,scwidth)
                 at[0] = f'<INK c={conn.style.TevenColor}>'+at[0]
             else:
                 at = ['<BR>']
             # Description
-            tdesc = formatX(desc,scwidth)
+            soup = BeautifulSoup(desc, "html.parser")
+            texts = soup.find_all(text=True)
+            e_text = " ".join(t.strip() for t in texts)
+            tdesc = formatX(e_text,scwidth)
             tdesc[0] = f'<INK c={conn.style.TxtColor}>'+tdesc[0]
             text += at+tdesc
             conn.SendTML(f'<WINDOW top=3 bottom={scheight-2}>')
@@ -154,15 +161,15 @@ def plugFunction(conn:Connection):
 def apod_info(idate, key='DEMO_KEY', retry = False):
     global url
 
-    date = idate.strftime("%Y-%m-%d")
+    date = idate.strftime("%y%m%d")
     resp = None
     hdrs = {'User-Agent':'Mozilla/5.0 (X11; Linux x86_64; rv:87.0) Gecko/20100101 Firefox/87.0'}
-    param = {'api_key': key, 'date': date}
+    param = {'api_key': key, 'date_from': date, 'date_to': date}
     m_type = ''
     while resp == None:
         try :
             rq = requests.get(url, params=param, timeout=8, headers=hdrs)
-            resp = rq.json()
+            resp = rq.json()[0]
             if "media_type" in resp:
                 m_type = resp["media_type"]
             else:
