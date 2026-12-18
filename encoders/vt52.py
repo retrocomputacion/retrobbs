@@ -258,6 +258,14 @@ class VT52encoder(Encoder):
         # print(filename)
         return filename
 
+    ######################################################################
+    # Converts the result from imgcvt to a bytestream compatible with
+    # the terminal. Ready to send.
+    ###################################################################### 
+    def get_bitmap_stream(self, bitmap_data, global_colors, border_color, gfxmode, lines, display):
+        binaryout = bitmap_data[0]
+        self.SetVTMode('M') # Just set the internal flag to something different than text mode. See VT52encoder.SetVTMode() for the reason
+        return binaryout
 
     ###########################################################
     # Encoder setup routine

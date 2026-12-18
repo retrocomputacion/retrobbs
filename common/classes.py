@@ -138,6 +138,13 @@ class Encoder:
     ######################################################################
     def get_exec(self, filename):
         return (0,None)
+
+    ######################################################################
+    # Converts the result from imgcvt to a bytestream compatible with
+    # the terminal. Ready to send.
+    ###################################################################### 
+    def get_bitmap_stream(self, bitmap_data, global_colors, border_color, gfxmode, lines, display):
+        return (None)
     
     ##############################################################################
     # Sanitize a given filename for compatibility with the client's filesystem

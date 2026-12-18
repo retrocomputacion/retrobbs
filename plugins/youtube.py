@@ -24,7 +24,7 @@ def setup():
 #####################
 def plugFunction(conn:Connection,url, crop):
 
-    if conn.QueryFeature(TT.BLKTR) >= 0x80:
+    if (conn.QueryFeature(TT.BLKTR) >= 0x80) and (conn.T56KVer == 0 and len(conn.encoder.gfxmodes) == 0):
         conn.SendTML('<BR>Terminal not compatible...<PAUSE n=3>')
         return
     conn.SendTML('<YELLOW><SPINNER>')

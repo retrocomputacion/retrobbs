@@ -59,7 +59,8 @@ __New features__:
  - Added TurboModem transfer protocol, by L.A.Style
  - Added basic Sinclair ZX Spectrum/Timex TS-2068 encoder and support
  - Added support for Sinclar ZX Spectrum SCR bitmap files
- - Added WordFit game 
+ - Added WordFit game
+ - Added SupeRES support
 
 __Changes/Bug fixes__:
  - Fixed overzealous timeout parameters for chiptune streaming
@@ -70,6 +71,8 @@ __Changes/Bug fixes__:
  - Fixed 503 error when trying to view CSDb search results
  - Added optional parameter on filetools.SendBitmap() to return the converted Image (as PIL.Image object)
  - *APOD* updated to use the new API.
+ - Wikipedia: Fixed crash if search failed.
+ - Youtube: Enabled for non-Turbo56K terminals with graphics support.
 
 ### **v0.60** (10/January/2026):
 __New features__:

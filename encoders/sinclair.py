@@ -2,7 +2,7 @@ import unicodedata
 import re
 import textwrap
 from common.classes import Encoder
-from common.imgcvt import gfxmodes
+from common.imgcvt import gfxmodes, GFX_MODES
 import os
 from copy import deepcopy
 import codecs
@@ -238,6 +238,51 @@ class Sinclairencoder(Encoder):
     #                     else:
     #                         la = 0x4000
     #     return (la,bin)
+
+    ######################################################################
+    # Converts the result from imgcvt to a bytestream compatible with
+    # the terminal. Ready to send.
+    ###################################################################### 
+    def get_bitmap_stream(self, bitmap_data, global_colors, border_color, gfxmode, lines, display):
+        binaryout = b''
+        if self.name == 'ZX1': # Turbo56K
+            alines = lines*(8//GFX_MODES[gfxmode]['attr'][1])   # <<<< This assumes a text line is 8 pixels tall
+
+            # Attributes byte count (MSX)
+            tchars = (GFX_MODES[gfxmode]['out_size'][0]//(8//GFX_MODES[gfxmode]['bpp']))*lines
+            # Bitmap byte count
+            tbytes = GFX_MODES[gfxmode]['out_size'][0]*GFX_MODES[gfxmode]['bpp']*lines    # <<<< This assumes a text line is 8 pixels tall
+
+            binaryout = b'\x00'
+            # Enter command mode
+            binaryout += b'\xFF'
+            # Set the transfer pointer + $10 (bitmap memory)
+            binaryout += b'\x81\x10'
+            # Transfer bitmap block + Byte count (low, high)
+            binaryout += b'\x82'
+            binaryout += tbytes.to_bytes(2,'little')	#Block size
+            # Bitmap data
+            binaryout += bitmap_data[0][0:tbytes] # Bitmap
+            # Set the transfer pointer + $00 (screen memory)
+            binaryout += b'\x81\x00'
+            # Transfer screen block + Byte count (low, high)
+            binaryout += b'\x82'
+            binaryout += tchars.to_bytes(2,'little')	#Block size
+            # Screen Data
+            binaryout += bitmap_data[1][0:tchars] #Screen
+            bgcolor = bytes([global_colors[1]]) if global_colors[1] != None else b'\x00'
+            if border_color == None:
+                border_color = b'\x00' if bgcolor == None else bgcolor
+            border_color = bytes([border_color]) if type(border_color) == int else border_color
+
+            if display:
+                # Switch to hires mode + Page number: 0 (default) + Border color: border
+                binaryout += b'\x91\x00'
+                binaryout += border_color
+            # Exit command mode
+            binaryout += b'\xFE'
+        return binaryout
+
 
     ### Encoder setup routine
     # Setup the required parameters for the given client id

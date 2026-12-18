@@ -1,7 +1,8 @@
 import unicodedata
 import re
+from itertools import groupby
 from common.classes import Encoder
-from common.imgcvt import gfxmodes
+from common.imgcvt import gfxmodes, GFX_MODES
 import os
 import codecs
 from copy import deepcopy
@@ -333,7 +334,106 @@ class PETencoder(Encoder):
     #########################################################################
     def color_index(self, code):
         return self.palette.get(code,-1)
-   
+
+    ######################################################################
+    # Converts the result from imgcvt to a bytestream compatible with
+    # the terminal. Ready to send.
+    ###################################################################### 
+    def get_bitmap_stream(self, bitmap_data, global_colors, border_color, gfxmode, lines, display):
+
+        def value(item):
+            # encode value
+            if item == 255:
+                v = b'$'
+            elif item <= 0xd9:
+                v = bytes([(item+0x26)%256])
+            else:
+                v = bytes([0x25,item])
+            return v
+
+        def section(data):
+            result = b''
+            pairs = [(ch, sum(1 for _ in group)) for ch, group in groupby(data)]
+            for item,count in pairs:
+                if count == 1: # Literal
+                    result += value(item)
+                else: # Run
+                    while count > 0:    # Handle long counts
+                        result += b' '
+                        result += bytes([(count+0x26)%256]) if count <= 256 else bytes ([0x26]) # run count
+                        result += value(item)
+                        count -= 256
+            return result
+
+        binaryout = b''
+        if self.name in ('PET64','PET264'): # Turbo56K
+            alines = lines*(8//GFX_MODES[gfxmode]['attr'][1])   # <<<< This assumes a text line is 8 pixels tall
+
+            # Screen mem byte count (C64) / Color data byte count (Plus4)
+            tchars = (GFX_MODES[gfxmode]['out_size'][0]//(8//GFX_MODES[gfxmode]['bpp']))*lines
+            # ColorRAM byte count (C64) / Luminance byte count (Plus4)
+            tcolor = (GFX_MODES[gfxmode]['out_size'][0]//GFX_MODES[gfxmode]['attr'][0])*alines
+            # Bitmap byte count
+            tbytes = GFX_MODES[gfxmode]['out_size'][0]*GFX_MODES[gfxmode]['bpp']*lines    # <<<< This assumes a text line is 8 pixels tall
+
+            binaryout = b'\x00'
+            # Enter command mode
+            binaryout += b'\xFF'
+            # Set the transfer pointer + $10 (bitmap memory)
+            binaryout += b'\x81\x10'
+            # Transfer bitmap block + Byte count (low, high)
+            binaryout += b'\x82'
+            binaryout += tbytes.to_bytes(2,'little')	#Block size
+            # Bitmap data
+            binaryout += bitmap_data[0][0:tbytes] # Bitmap
+            # Set the transfer pointer + $00 (screen memory)
+            binaryout += b'\x81\x00'
+            # Transfer screen block + Byte count (low, high)
+            binaryout += b'\x82'
+            binaryout += tchars.to_bytes(2,'little')	#Block size
+            # Screen Data
+            binaryout += bitmap_data[1][0:tchars] #Screen
+            bgcolor = bytes([global_colors[1]]) if global_colors[1] != None else b'\x00'
+            if border_color == None:
+                border_color = b'\x00' if bgcolor == None else bgcolor
+            border_color = bytes([border_color]) if type(border_color) == int else border_color
+            if gfxmode in [gfxmodes.C64MULTI, gfxmodes.P4HI, gfxmodes.P4MULTI]:
+                binaryout += b'\x81\x20'
+                # Transfer color block + Byte count (low, high)
+                binaryout += b'\x82'	# Color data
+                binaryout += tcolor.to_bytes(2,'little')	# Block size
+                binaryout += bitmap_data[2][0:tcolor]       # ColorRAM
+            if display:
+                if gfxmode == gfxmodes.C64MULTI:
+                    # Switch to multicolor mode + Page number: 0 (default) + Border color: border + Background color: bgcolor
+                    binaryout += b'\x92\x00'
+                    binaryout += border_color
+                    binaryout += bgcolor
+                    if self.name == 'PET264':
+                        binaryout += global_colors[4].to_bytes(1,'big')
+                else:
+                    # Switch to hires mode + Page number: 0 (default) + Border color: border
+                    binaryout += b'\x91\x00'
+                    binaryout += border_color
+            # Exit command mode
+            binaryout += b'\xFE'
+        elif self.name=='PET64SR':    # SupeRES
+            binaryout += b'\n\r@\\*'
+            if gfxmode == gfxmodes.C64MULTI:
+                binaryout += b'$'
+                bgcolor = bytes([global_colors[1]]) if global_colors[1] != None else b'\x00'
+                binaryout += bytes([bgcolor[0]+0x26])
+                binaryout += section(bitmap_data[1])
+                binaryout += section(bitmap_data[2])
+                binaryout += section(bitmap_data[0])
+            else:
+                binaryout += b'#'
+                binaryout += section(bitmap_data[1])
+                binaryout += section(bitmap_data[0])
+            ...
+        return binaryout
+
+
     ###########################################################
     ### Encoder setup routine
     # Setup the required parameters for the given client id
@@ -373,6 +473,18 @@ class PETencoder(Encoder):
                 _copy.features['bgcolor'] = 0
                 conn.SendTML(f'<BR>Screen lines? ({lines}): ')
                 _copy.txt_geo = (40,conn.ReceiveInt(1,25,lines))
+            elif id == b'C64SR':
+                conn.Sendallbin(b'\n\r@\\\x09')    # SupeRES query
+                # 40 5c 09 1b 5b 21 1b 5b 35 6e 
+                if conn.NBReceive(2,2) == b'\x09\x09':
+                    conn.SendTML('SupeRES compatible Terminal')
+                    _copy.name = 'PET64SR'
+                    _copy.gfxmodes = (gfxmodes.C64HI,gfxmodes.C64MULTI)
+                _copy.features['bgcolor'] = 0
+                _copy.txt_geo = (40,24)
+                _copy.tml_mono['BACK'] = '\x5e'
+                _copy.back = '\x5e'
+
             return _copy
         elif self.name == 'PET264std':
             ...
@@ -500,7 +612,8 @@ def _Register():
     
     e3 = PETencoder('PET64std')
     e3.minT56Kver = 0
-    e3.clients = {b'C64CG':'Commodore 64 CCGMS',b'C64NT':'Commodore 64 Novaterm',b'C64HT':'Commodore 64 Handyterm',b'C64CO':'Other Commodore 64 color terminal'}
+    e3.clients = {b'C64CG':'Commodore 64 CCGMS', b'C64NT':'Commodore 64 Novaterm', b'C64HT':'Commodore 64 Handyterm',
+                  b'C64SR':'Commodore 64 SupeRES', b'C64CO':'Other Commodore 64 color terminal'}
     e3.tml_mono = t_mono['PET64'].copy()
     e3.tml_mono['AT'] =(lambda x,y:chr(HOME)+(chr(CRSR_DOWN)*y)+(chr(CRSR_RIGHT)*x),[('_R','_C'),('x',0),('y',0)])
     e3.tml_multi = t_multi['PET64']

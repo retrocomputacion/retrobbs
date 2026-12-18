@@ -32,7 +32,7 @@ Palette_PeptoNTSC = [{'color':'Black','RGBA':[0x00,0x00,0x00,0xff],'enabled':Tru
 
 C64Palettes = [['Colodore',Palette_Colodore],['Pepto (NTSC,Sony)',Palette_PeptoNTSC]]
 
-Native_Ext = ['.KOA','.KLA','.ART','.OCP','.DD','.DDL','.GG']
+Native_Ext = ['.KOA','.KLA','.ART','.OCP','.DD','.DDL','.GG','.SR']
 
 ##########################
 # Get 2 closest colors
@@ -211,6 +211,39 @@ GFX_MODES=[{'name':'C64 HiRes','bpp':1,'attr':(8,8),'global_colors':(False,False
 
 
 ##############################
+# SupeRES RLE decoder
+##############################
+def value(file,b):
+    if b[0] == 0x24:
+        return b'\xff'
+    if b[0] == 0x25:
+        tmp = file.read(1)
+        return tmp
+    tmp = (b[0] - 0x26) % 256
+    return tmp.to_bytes(1, 'big')
+
+def section(file, count):
+
+    buffer = b''
+
+    i = 0
+    while i < count:
+        b = file.read(1)
+        if b[0] == 0x20:    # Run
+            tmp = file.read(1)[0]
+            runcount = (tmp - 0x26) % 256
+            if runcount == 0:
+                runcount = 256
+            v = value(file,file.read(1))
+            for x in range(runcount):
+                buffer = buffer + v
+                i += 1   # clamp at n
+        else:
+            buffer = buffer + value(file,b)
+            i += 1
+    return buffer
+
+##############################
 # Load native image format
 ##############################
 def load_Image(filename:str):
@@ -308,6 +341,27 @@ def load_Image(filename:str):
                 gcolors[0] = gcolors[1]
                 multi = gfxmodes.C64MULTI
                 text = 'Koala Paint (RLE)'
+            else:
+                return None
+    elif (extension == '.SR'):  # SupeRES image
+        with open(filename,'rb') as ifile:
+            if ifile.read(3) == b'@\\*':    # Magic
+                mode = ifile.read(1)    # Graphic mode
+                if mode in b"#$%&":
+                    if mode in b'#%':    # Hires
+                        data[1] = section(ifile,1000)   # Screen
+                        data[0] = section(ifile,8000)   # Bitmap
+                        text = 'SupeRES Hires'
+                    else:   # Multicolor
+                        gcolors[1] = value(ifile,ifile.read(1))[0] & 15      # BG color
+                        data[1] = section(ifile,1000)   # Screen
+                        data[2] = section(ifile,1000)   # Color
+                        data[0] = section(ifile,8000)   # Bitmap
+                        text = 'SupeRES Multi'
+                        multi = gfxmodes.C64MULTI
+                    ...
+                else:
+                    return None
             else:
                 return None
     else:

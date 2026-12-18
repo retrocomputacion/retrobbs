@@ -537,85 +537,101 @@ def SendBitmap(conn:Connection, filename, dialog = False, save = False, lines = 
         mode = ImageDialog(conn,text,save=save)
         if mode < 0:
             return False
+        time.sleep(0.5)
 
 
-    alines = lines*(8//GFX_MODES[gfxmode]['attr'][1])   # <<<< This assumes a text line is 8 pixels tall
+    # alines = lines*(8//GFX_MODES[gfxmode]['attr'][1])   # <<<< This assumes a text line is 8 pixels tall
 
-    # Screen mem byte count (C64) / Color data byte count (Plus4) / NameTable byte count (MSX)
-    tchars = (GFX_MODES[gfxmode]['out_size'][0]//(8//GFX_MODES[gfxmode]['bpp']))*lines
-    # ColorRAM byte count (C64) / Luminance byte count (Plus4) / ColorTable byte count (MSX)
-    tcolor = (GFX_MODES[gfxmode]['out_size'][0]//GFX_MODES[gfxmode]['attr'][0])*alines
-    # Bitmap byte count
-    tbytes = GFX_MODES[gfxmode]['out_size'][0]*GFX_MODES[gfxmode]['bpp']*lines    # <<<< This assumes a text line is 8 pixels tall
+    # # Screen mem byte count (C64) / Color data byte count (Plus4) / NameTable byte count (MSX)
+    # tchars = (GFX_MODES[gfxmode]['out_size'][0]//(8//GFX_MODES[gfxmode]['bpp']))*lines
+    # # ColorRAM byte count (C64) / Luminance byte count (Plus4) / ColorTable byte count (MSX)
+    # tcolor = (GFX_MODES[gfxmode]['out_size'][0]//GFX_MODES[gfxmode]['attr'][0])*alines
+    # # Bitmap byte count
+    # tbytes = GFX_MODES[gfxmode]['out_size'][0]*GFX_MODES[gfxmode]['bpp']*lines    # <<<< This assumes a text line is 8 pixels tall
 
     if mode & 0x80 == 0:	# Transfer to memory
-        if conn.T56KVer > 0:    #Turbo56K memory transfer
-            # Sync
-            binaryout = b'\x00'
-            # Enter command mode
-            binaryout += b'\xFF'
-            # Set the transfer pointer + $10 (bitmap memory)
-            binaryout += b'\x81\x10'
-            # Transfer bitmap block + Byte count (low, high)
-            binaryout += b'\x82'
-            binaryout += tbytes.to_bytes(2,'little')	#B lock size
 
-            if display:
-                conn.SendTML('<CURSOR enable=False>')	# Disable cursor blink
-            conn.Sendallbin(binaryout)
+        binaryout = conn.encoder.get_bitmap_stream(data,gcolors, border, gfxmode, lines, display)
+        if conn.T56KVer == 0:
+            if len(data[0]) > 15000:    # Increase socket timeout in case the stream is too big (Assuming 600 baud connection)
+                conn.socket.settimeout(60.0*10)  # A dynamic value would be even better            
+        if display:
+            conn.SendTML('<CURSOR enable=False>')	# Disable cursor blink
+        conn.Sendallbin(binaryout)
+        if conn.T56KVer == 0:
+            conn.socket.settimeout(conn.bbs.TOut) # Restore socket timeout            
 
-            # Bitmap data
-            binaryout = data[0][0:tbytes] # Bitmap
-            # Set the transfer pointer + $00 (screen memory)
-            if cmode == 'ZX1':
-                binaryout += b'\x81\x20'
-            else:
-                binaryout += b'\x81\x00'
-            # Transfer screen block + Byte count (low, high)
-            binaryout += b'\x82'
-            binaryout += tchars.to_bytes(2,'little')	#Block size
-            # Screen Data
-            binaryout += data[1][0:tchars] #Screen
-            if border == None:
-                border = b'\x00' if bgcolor == None else bgcolor
-            border = bytes([border]) if type(border) == int else border
-            if (gfxmode == gfxmulti) or (cmode not in ['PET64','ZX1'] and data[2] != None):
-                # Set the transfer pointer + $20 (color memory)
-                if 'MSX' in cmode:
-                    binaryout += b'\x81\x21'
-                else:
-                    binaryout += b'\x81\x20'
-                # Transfer color block + Byte count (low, high)
-                binaryout += b'\x82'	# Color data
-                binaryout += tcolor.to_bytes(2,'little')	#Block size
-                binaryout += data[2][0:tcolor] #ColorRAM
-            if bgcolor == None:
-                bgcolor = bytes([gcolors[1]]) if gcolors[1] != None else b'\x00'
-            if display:
-                if gfxmode == gfxmulti:
-                    # Switch to multicolor mode + Page number: 0 (default) + Border color: border + Background color: bgcolor
-                    binaryout += b'\x92\x00'
-                    binaryout += border
-                    binaryout += bgcolor
-                    if cmode == 'PET264':
-                        binaryout += gcolors[4].to_bytes(1,'big')
-                else:
-                    # Switch to hires mode + Page number: 0 (default) + Border color: border
-                    binaryout += b'\x91\x00'
-                    binaryout += border
-            # Exit command mode
-            binaryout += b'\xFE'
-            conn.Sendallbin(binaryout)
-            if keepcvt:
-                return bgcolor,cvimg
-            else:
-                return bgcolor
-        else:   # Other image transfers
-            if conn.mode == 'VidTex':
-                conn.encoder.SetVTMode('M') # Just set the internal flag to something different than text mode. See VT52encoder.SetVTMode() for the reason
-                if len(data[0]) > 15000:    # Increase socket timeout in case the RLE stream is too big (Assuming 600 baud connection)
-                    conn.socket.settimeout(60.0*10)  # A dynamic value would be even better
-            conn.Sendallbin(bytes(data[0])) # Assume data[0] already has the required 'commands' to set the client in the correct mode
+        if keepcvt:
+            return bgcolor,cvimg
+        else:
+            return bgcolor
+        # if conn.T56KVer > 0:    #Turbo56K memory transfer
+        #     # Sync
+        #     binaryout = b'\x00'
+        #     # Enter command mode
+        #     binaryout += b'\xFF'
+        #     # Set the transfer pointer + $10 (bitmap memory)
+        #     binaryout += b'\x81\x10'
+        #     # Transfer bitmap block + Byte count (low, high)
+        #     binaryout += b'\x82'
+        #     binaryout += tbytes.to_bytes(2,'little')	#Block size
+
+        #     if display:
+        #         conn.SendTML('<CURSOR enable=False>')	# Disable cursor blink
+        #     conn.Sendallbin(binaryout)
+
+        #     # Bitmap data
+        #     binaryout = data[0][0:tbytes] # Bitmap
+        #     # Set the transfer pointer + $00 (screen memory)
+        #     if cmode == 'ZX1':
+        #         binaryout += b'\x81\x20'
+        #     else:
+        #         binaryout += b'\x81\x00'
+        #     # Transfer screen block + Byte count (low, high)
+        #     binaryout += b'\x82'
+        #     binaryout += tchars.to_bytes(2,'little')	#Block size
+        #     # Screen Data
+        #     binaryout += data[1][0:tchars] #Screen
+        #     if border == None:
+        #         border = b'\x00' if bgcolor == None else bgcolor
+        #     border = bytes([border]) if type(border) == int else border
+        #     if (gfxmode == gfxmulti) or (cmode not in ['PET64','ZX1'] and data[2] != None):
+        #         # Set the transfer pointer + $20 (color memory)
+        #         if 'MSX' in cmode:
+        #             binaryout += b'\x81\x21'
+        #         else:
+        #             binaryout += b'\x81\x20'
+        #         # Transfer color block + Byte count (low, high)
+        #         binaryout += b'\x82'	# Color data
+        #         binaryout += tcolor.to_bytes(2,'little')	#Block size
+        #         binaryout += data[2][0:tcolor] #ColorRAM
+        #     if bgcolor == None:
+        #         bgcolor = bytes([gcolors[1]]) if gcolors[1] != None else b'\x00'
+        #     if display:
+        #         if gfxmode == gfxmulti:
+        #             # Switch to multicolor mode + Page number: 0 (default) + Border color: border + Background color: bgcolor
+        #             binaryout += b'\x92\x00'
+        #             binaryout += border
+        #             binaryout += bgcolor
+        #             if cmode == 'PET264':
+        #                 binaryout += gcolors[4].to_bytes(1,'big')
+        #         else:
+        #             # Switch to hires mode + Page number: 0 (default) + Border color: border
+        #             binaryout += b'\x91\x00'
+        #             binaryout += border
+        #     # Exit command mode
+        #     binaryout += b'\xFE'
+        #     conn.Sendallbin(binaryout)
+        #     if keepcvt:
+        #         return bgcolor,cvimg
+        #     else:
+        #         return bgcolor
+        # else:   # Other image transfers
+        #     if conn.mode == 'VidTex':
+        #         conn.encoder.SetVTMode('M') # Just set the internal flag to something different than text mode. See VT52encoder.SetVTMode() for the reason
+        #         if len(data[0]) > 15000:    # Increase socket timeout in case the RLE stream is too big (Assuming 600 baud connection)
+        #             conn.socket.settimeout(60.0*10)  # A dynamic value would be even better
+        #     conn.Sendallbin(bytes(data[0])) # Assume data[0] already has the required 'commands' to set the client in the correct mode
     else:
         savename = os.path.splitext(os.path.basename(filename))[0]
         if cmode in ['PET64','PET264']:
@@ -952,41 +968,40 @@ def xFileTransfer(conn:Connection, file, savename = '', seq=False):
     # logging.basicConfig(level=logging.DEBUG, format='%(message)s')
     conn.SendTML('<RVSOFF><CLR>Select protocol:<BR>[a] XModem-CRC<BR>[b] XModem-1K<BR>[c] YModem<BR>[d] Punter<BR>[e] Multi-Punter<BR>[f] TurboModem<BR>[<BACK>] Abort')
     k = conn.ReceiveKey('abcdef'+conn.encoder.decode(conn.encoder.back))
-    if k == 'a':
+    if k == 'a':    # XMODEM-CRC
         psize = 128
         proto = ProtocolType.XMODEM
-    elif k == 'b':
+    elif k == 'b':  # XMODEM-1K
         psize = 1024
         proto = ProtocolType.XMODEM
-    elif k == 'c':
+    elif k == 'c':  # YMODEM
         psize = 128
         proto = ProtocolType.YMODEM
-    elif k == 'd':
-        proto = None
+    elif k == 'd':  # PUNTER
+        proto = 'punter'
         with open(file,'rb') as rf:
             data=rf.read()
         params = (data,seq)
-    elif k == 'e':
-        proto = None
+    elif k == 'e':  # Multipunter
+        proto = 'punter'
         params = ([(file,savename,seq)],)
-    elif k == 'f':
+    elif k == 'f': # TurboModem
         proto = None
         data = file
     else:
         return False
     conn.SendTML('<BR>Transferring file...<BR>')
     conn.Sendall(savename)
-    if proto != None:
+    if proto in [ProtocolType.XMODEM, ProtocolType.YMODEM]: # X/YMODEM
         tmodem = ModemSocket(xread, xwrite, proto,packet_size=psize)
         result = tmodem.send([file], callback=xcallback)
-    else:
-        if type(data) == tuple:
-            transfer = punter.Punter(conn)
-            if transfer.punterXmit(*params):    # if transfer.punter_xmit(data,len(data)):
-                tbytes = okbytes
-        else:
-            turbom = TurboModem(conn.socket)
-            turbom.send_file(data)
+    elif proto == 'punter':  # Punter/multipunter
+        transfer = punter.Punter(conn)
+        if transfer.punterXmit(*params):    # if transfer.punter_xmit(data,len(data)):
+            tbytes = okbytes
+    else:   #TurboModem
+        turbom = TurboModem(conn.socket)
+        turbom.send_file(data)
 
     conn.SendTML('<BR><PAUSE n=1>')
     return tbytes - okbytes == 0

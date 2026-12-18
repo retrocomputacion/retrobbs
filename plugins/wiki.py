@@ -83,18 +83,18 @@ def plugFunction(conn:Connection):
                 return()
         s_term = conn.encoder.decode(s_term)
         conn.SendTML('<SPINNER>')
+        options = ''
         try:
             results = wikipedia.search(s_term, results = scheight-10)
             conn.SendTML(' <BR><BR>Results:<BR><BR>')		# <-Note the white space at the start to erase the SPINNER wait character
             i = 0
-            options = ''
             for r in results:
                 res = crop(r,scwidth-4,conn.encoder.ellipsis)
                 conn.SendTML(f'<INK c={wcolors.PbColor}>[<INK c={wcolors.PtColor}>{string.ascii_lowercase[i]}<INK c={wcolors.PbColor}>]{TxTtag}{res}<BR>')
                 options += string.ascii_lowercase[i]
                 i += 1
         except:
-            conn.SendTML('<FORMAT><ORANGE> Could not perform seach...</FORMAT>')
+            conn.SendTML('<FORMAT><ORANGE> Could not perform search...</FORMAT>')
         conn.SendTML(f'<INK c={wcolors.PbColor}>[<INK c={wcolors.PtColor}><BACK><INK c={wcolors.PbColor}>]{TxTtag}Previous menu<BR><BR>Please select:')
         options += back+conn.encoder.nl
         sel = conn.ReceiveKey(options)
